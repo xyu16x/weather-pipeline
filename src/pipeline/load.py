@@ -70,14 +70,10 @@ def load_files(con: duckdb.DuckDBPyConnection, files: list[Path]) -> int:
     return total
 
 
-def decide_range(con, today: date) -> tuple[date, date] | None:
-    """取得期間 (start, end) を返す。取るものがなければ None。"""
+def latest_date(con) -> date | None:
+    """地点ごとの最新日付のうち、最も古い日を返す。データがなければ None。"""
     con.execute(DDL)  # 初回でテーブルがなくても落ちないように
-
-    end = today - timedelta(days=5)  # 確定値が出るまでの遅延を見込む
-
-    # 地点ごとの最新日付のうち、一番古いもの
-    last = con.execute("""
+    return con.execute("""
         select min(max_d) from (
             select max(cast(observed_at as date)) as max_d
             from raw.weather_hourly
@@ -85,24 +81,14 @@ def decide_range(con, today: date) -> tuple[date, date] | None:
         )
     """).fetchone()[0]
 
-    if last is None:  # DBが空 = 初回
-        raise EmptyTableError(
-            "DBが空です。初回は --start と --end で期間を指定してください"
-        )
-    start = last + timedelta(days=1)  # 続きから
-
-    if start > end:  # もう最新まで取れている
-        return None
-    return start, end
-
 
 def resolve_range(
-    con, today: date, start: date | None, end: date | None
+    last: date | None, today: date, start: date | None, end: date | None
 ) -> tuple[date, date] | None:
     """取得期間を決める。
     - 両方指定 → (start, end)。start > end なら InvalidRangeError
     - 片方だけ → InvalidRangeError
-    - どちらもなし → decide_range(con, today) の結果（DBが空なら EmptyTableError）
+    - どちらもなし → last の翌日から today の5日前まで。last が None なら EmptyTableError
     """
 
     if start is not None and end is not None:
@@ -112,7 +98,17 @@ def resolve_range(
     if start is not None or end is not None:
         raise InvalidRangeError("--start と --end は両方指定してください")
 
-    return decide_range(con, today)
+    next_end = today - timedelta(days=5)  # 確定値が出るまでの遅延を見込む
+
+    if last is None:  # DBが空 = 初回
+        raise EmptyTableError(
+            "DBが空です。初回は --start と --end で期間を指定してください"
+        )
+    next_start = last + timedelta(days=1)  # 続きから
+
+    if next_start > next_end:  # もう最新まで取れている
+        return None
+    return next_start, next_end
 
 
 def main() -> None:
@@ -144,8 +140,9 @@ def main() -> None:
     if args.skip_fetch:
         files = sorted(args.raw_dir.glob("*.json"))
     else:
+        last = latest_date(con)
         try:
-            rng = resolve_range(con, date.today(), args.start, args.end)
+            rng = resolve_range(last, date.today(), args.start, args.end)
         except (InvalidRangeError, EmptyTableError) as e:
             p.error(str(e))
 
