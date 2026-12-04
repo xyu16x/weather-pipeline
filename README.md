@@ -22,6 +22,7 @@ Open-Meteo Archive API
 ```bash
 pip install -r requirements.txt
 pip install -e .
+```
 
 ### DuckDB(手元)
 
