@@ -23,21 +23,41 @@ Open-Meteo Archive API
 pip install -r requirements.txt
 pip install -e .
 
+### DuckDB(手元)
+
+```bash
 # 初回: 期間を指定して取得 + ロード
-python -m pipeline.load --start 2026-11-01 --end 2026-11-15
+python3 -m pipeline.load --start 2026-11-01 --end 2026-11-15
 
 # 2回目以降: DB の続きから自動で取得(確定値が出るまで約5日遅らせる)
-python -m pipeline.load
+python3 -m pipeline.load
 
 # 欠損日の穴埋め(バックフィル)
-python -m pipeline.load --start 2026-11-05 --end 2026-11-05
+python3 -m pipeline.load --start 2026-11-05 --end 2026-11-05
+```
 
-# 変換とテスト(seed → モデル → テストを依存順に実行)
+### BigQuery
+
+```bash
+gcloud auth application-default login                  # 初回のみ
+export WEATHER_BQ_TABLE=<project>.weather_raw.weather_hourly
+
+# 初回: 期間を指定して取得 + ロード
+python3 -m pipeline.load --target bigquery --start 2026-11-01 --end 2026-11-15
+
+# 2回目以降: BigQuery の続きから自動で取得
+python3 -m pipeline.load --target bigquery
+```
+
+### 変換とテスト
+
+```bash
+# dbt: seed → モデル → テストを依存順に実行(現在の接続先は DuckDB)
 cd dbt_project
 export DBT_PROFILES_DIR=.
 dbt build
 
-# Python 側のテスト(ネットワーク不要。src は pytest.ini で読み込み済み)
+# Python 側のテスト(ネットワーク不要)
 cd .. && pytest
 ```
 
@@ -63,6 +83,9 @@ cd .. && pytest
 - **名寄せは inner join**: 未登録の地点を `left join` でマートに残す案もあるが、
   location_id が NULL の行が混ざり利用者が混乱するため採用しない。
   未登録の地点は `assert_all_locations_aliased` で検知し、`dbt build` で下流を止める。
+- **ロード先の切り替え**: `--target duckdb|bigquery`。DB ごとに違うのは最新日付の取得(`latest_date`)とロード処理だけで、
+  取得期間の計算(`resolve_range`)は共通。BigQuery はサンドボックスで DML が使えないため、
+  日付パーティションを WRITE_TRUNCATE で置き換え、ロード前に (location, observed_at) の重複を除いている。
 
 ## 動作確認の状況
 

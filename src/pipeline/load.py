@@ -1,11 +1,13 @@
-"""data/raw/*.json を DuckDB の raw.weather_hourly にロードする。
+"""data/raw/*.json を DuckDB または BigQuery の raw テーブルにロードする。
 
-主キー (location, observed_at) で INSERT OR REPLACE するので、何度実行しても結果は同じ(冪等)。
+取得期間は DB の最新日付から決める(差分取得)。DuckDB は主キーの INSERT OR REPLACE、
+BigQuery は日付パーティションの上書きで冪等にロードする。
 """
 
 from __future__ import annotations
 
 import json
+import os
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -132,15 +134,39 @@ def main() -> None:
         type=date.fromisoformat,
         help="取得終了日 (YYYY-MM-DD)",
     )
+    p.add_argument(
+        "--target",
+        choices=["duckdb", "bigquery"],
+        default="duckdb",
+        help="ロード先",
+    )
+    p.add_argument(
+        "--bq-table",
+        default=os.environ.get("WEATHER_BQ_TABLE"),
+        help="BigQuery のテーブル (project.dataset.table)。環境変数 WEATHER_BQ_TABLE でも指定できる",
+    )
     args = p.parse_args()
 
-    args.db.parent.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(str(args.db))
+    if args.target == "bigquery":
+        from google.cloud import bigquery
+        from . import bq
+
+        if not args.bq_table:
+            p.error(
+                "--target bigquery には --bq-table か環境変数 WEATHER_BQ_TABLE が必要です"
+            )
+        client = bigquery.Client(project=args.bq_table.split(".")[0])
+    else:
+        args.db.parent.mkdir(parents=True, exist_ok=True)
+        con = duckdb.connect(str(args.db))
 
     if args.skip_fetch:
         files = sorted(args.raw_dir.glob("*.json"))
     else:
-        last = latest_date(con)
+        if args.target == "bigquery":
+            last = bq.latest_date(client, args.bq_table)
+        else:
+            last = latest_date(con)
         try:
             rng = resolve_range(last, date.today(), args.start, args.end)
         except (InvalidRangeError, EmptyTableError) as e:
@@ -154,8 +180,12 @@ def main() -> None:
             print(f"fetching {start} .. {end}")
             files = fetch_all(start, end, args.raw_dir)
 
-    n = load_files(con, files)
-    print(f"loaded {n} rows into {args.db}")
+    if args.target == "bigquery":
+        n = bq.load_files_to_bq(client, args.bq_table, files)
+        print(f"loaded {n} rows into {args.target}")
+    else:
+        n = load_files(con, files)
+        print(f"loaded {n} rows into {args.db}")
 
 
 if __name__ == "__main__":

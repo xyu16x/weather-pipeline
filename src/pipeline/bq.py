@@ -116,3 +116,17 @@ def load_files_to_bq(client: bigquery.Client, table_id: str, files: list[Path]) 
         total += len(records)
 
     return total
+
+
+def latest_date(client: bigquery.Client, table_id: str) -> date | None:
+    """地点ごとの最新日付のうち、最も古い日を返す。データがなければ None。"""
+
+    ensure_table(client, table_id)
+    sql = f"""
+        select min(max_d) from (
+            select max(date(observed_at)) as max_d
+            from `{table_id}`
+            group by location
+        )
+    """
+    return list(client.query(sql).result())[0][0]
