@@ -53,10 +53,13 @@ python3 -m pipeline.load --target bigquery
 ### 変換とテスト
 
 ```bash
-# dbt: seed → モデル → テストを依存順に実行(現在の接続先は DuckDB)
+# dbt: seed → モデル → テストを依存順に実行
 cd dbt_project
 export DBT_PROFILES_DIR=.
-dbt build
+dbt build                                   # DuckDB(CI もこちら)
+
+export WEATHER_BQ_PROJECT=<project>
+dbt build --target bq                       # BigQuery の weather データセットに作成
 
 # Python 側のテスト(ネットワーク不要)
 cd .. && pytest
@@ -87,6 +90,8 @@ cd .. && pytest
 - **ロード先の切り替え**: `--target duckdb|bigquery`。DB ごとに違うのは最新日付の取得(`latest_date`)とロード処理だけで、
   取得期間の計算(`resolve_range`)は共通。BigQuery はサンドボックスで DML が使えないため、
   日付パーティションを WRITE_TRUNCATE で置き換え、ロード前に (location, observed_at) の重複を除いている。
+- **dbt の接続先の切り替え**: profiles.yml に dev(DuckDB)と bq(BigQuery)を定義。raw の場所の違いは sources.yml で、
+  date_trunc の方言の違いは dbt.date_trunc マクロで吸収し、モデルの SQL は共通にしている。
 
 ## 動作確認の状況
 

@@ -3,3 +3,4 @@ duckdb>=1.0
 dbt-duckdb>=1.8
 pytest>=8.0
 google-cloud-bigquery>=3.0
+dbt-bigquery>=1.8

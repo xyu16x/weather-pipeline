@@ -5,3 +5,10 @@ weather:
       type: duckdb
       path: "{{ env_var('WEATHER_DB', '../data/weather.duckdb') }}"
       threads: 1
+    bq:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('WEATHER_BQ_PROJECT') }}"
+      dataset: weather
+      location: asia-northeast1
+      threads: 4
