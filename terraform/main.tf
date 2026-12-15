@@ -40,3 +40,25 @@ resource "google_bigquery_dataset" "dbt" {
   default_partition_expiration_ms = local.sandbox_expiration_ms
 }
 
+resource "google_service_account" "github_actions" {
+  account_id   = "github-actions-pipeline"
+  display_name = "GithubActions日次実行（weather-pipeline）"
+}
+
+resource "google_project_iam_member" "github_actions_job_user" {
+  project = var.project_id
+  role    = "roles/bigquery.jobUser"
+  member  = google_service_account.github_actions.member
+}
+
+resource "google_bigquery_dataset_iam_member" "github_actions_raw_editor" {
+  dataset_id = google_bigquery_dataset.raw.dataset_id
+  role       = "roles/bigquery.dataEditor"
+  member     = google_service_account.github_actions.member
+}
+
+resource "google_bigquery_dataset_iam_member" "github_actions_dbt_editor" {
+  dataset_id = google_bigquery_dataset.dbt.dataset_id
+  role       = "roles/bigquery.dataEditor"
+  member     = google_service_account.github_actions.member
+}
