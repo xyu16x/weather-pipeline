@@ -227,3 +227,10 @@ dbt_project/logs/
 .pytest_cache/
 *:Zone.Identifier
 *.egg-info/
+
+# Terraform
+terraform/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+crash.log
