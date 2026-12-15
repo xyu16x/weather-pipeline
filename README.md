@@ -123,10 +123,11 @@ BigQuery の raw テーブルで、同じ集計を書き方を変えて実行し
 - [x] 手元で実 API に対して初回実行する
 - [x] 取得期間の差分化(前回ロード済みの日付以降のみ取得)
 - [x] ロード対象を今回取得したファイルのみにする(以前は data/raw/ を毎回全件ロードしていた)
-- [x] CI(GitHub Actions で pytest / dbt test を自動実行)
+- [x] CI(GitHub Actions で pytest / dbt build を自動実行)
 - [x] 地点×月の集計マート(mart_monthly_weather)
-- [x] BigQuery への移行(パーティション・クラスタリングとスキャン量の比較)
-- [ ] 日次実行(BigQuery 移行後、状態をクラウドに置いてから)
+- [x] BigQuery への移行(raw のロード、差分取得、dbt の実行、パーティションとスキャン量の比較)
+- [ ] Terraform による GCP リソースの構成管理(データセット、GitHub Actions 用のサービスアカウントと権限)
+- [ ] 日次実行(GitHub Actions の cron で取得 → BigQuery へロード → dbt build。認証は Terraform で作成したサービスアカウントを使う)
 - [ ] マートを使った可視化 or 簡単な分析クエリ
 
 ## データ出典・利用条件
