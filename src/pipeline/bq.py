@@ -9,34 +9,6 @@ from google.cloud import bigquery
 
 from . import load
 
-LOCATION = "asia-northeast1"  # 東京リージョン
-
-SCHEMA = [
-    bigquery.SchemaField("location", "STRING", mode="REQUIRED"),
-    bigquery.SchemaField(
-        "observed_at", "DATETIME", mode="REQUIRED"
-    ),  # 日本時間(タイムゾーンなし)
-    bigquery.SchemaField("temperature_2m", "FLOAT64"),
-    bigquery.SchemaField("precipitation", "FLOAT64"),
-    bigquery.SchemaField("wind_speed_10m", "FLOAT64"),
-    bigquery.SchemaField("source_file", "STRING"),
-]
-
-
-def ensure_table(client: bigquery.Client, table_id: str) -> bigquery.Table:
-    """データセットとテーブルがなければ作る(あれば何もしない)。"""
-    dataset_id = table_id.rsplit(".", 1)[0]
-    dataset = bigquery.Dataset(dataset_id)
-    dataset.location = LOCATION
-    client.create_dataset(dataset, exists_ok=True)
-
-    table = bigquery.Table(table_id, schema=SCHEMA)
-    table.time_partitioning = bigquery.TimePartitioning(
-        type_=bigquery.TimePartitioningType.DAY, field="observed_at"
-    )
-    table.clustering_fields = ["location"]
-    return client.create_table(table, exists_ok=True)
-
 
 def read_rows(files) -> list[tuple]:
     rows = []
@@ -85,11 +57,15 @@ def row_to_record(row: tuple) -> dict:
 
 
 def load_partition(
-    client: bigquery.Client, table_id: str, d: date, records: list[dict]
+    client: bigquery.Client,
+    table_id: str,
+    d: date,
+    records: list[dict],
+    schema: list[bigquery.SchemaField],
 ) -> None:
     """1日分のレコードで、その日のパーティションを丸ごと置き換える。"""
     job_config = bigquery.LoadJobConfig(
-        schema=SCHEMA,
+        schema=schema,
         write_disposition=bigquery.WriteDisposition.WRITE_TRUNCATE,
     )
     partition = f"{table_id}${d.strftime('%Y%m%d')}"
@@ -100,10 +76,11 @@ def load_partition(
 def load_files_to_bq(client: bigquery.Client, table_id: str, files: list[Path]) -> int:
     """ファイルを読み、日付ごとにパーティションを上書きロードする。ロードした行数を返す。"""
 
-    ensure_table(client, table_id)
     rows = read_rows(files)
     rows = dedupe_rows(rows)
     by_date = group_rows_by_date(rows)
+
+    schema = client.get_table(table_id).schema
 
     total = 0
     for d, day_rows in by_date.items():
@@ -112,7 +89,7 @@ def load_files_to_bq(client: bigquery.Client, table_id: str, files: list[Path]) 
             record = row_to_record(day_row)
             records.append(record)
 
-        load_partition(client, table_id, d, records)
+        load_partition(client, table_id, d, records, schema)
         total += len(records)
 
     return total
@@ -121,7 +98,6 @@ def load_files_to_bq(client: bigquery.Client, table_id: str, files: list[Path]) 
 def latest_date(client: bigquery.Client, table_id: str) -> date | None:
     """地点ごとの最新日付のうち、最も古い日を返す。データがなければ None。"""
 
-    ensure_table(client, table_id)
     sql = f"""
         select min(max_d) from (
             select max(date(observed_at)) as max_d
