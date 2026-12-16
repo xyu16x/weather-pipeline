@@ -218,15 +218,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
-.venv/
-__pycache__/
+
+
+# ===== ここからこのプロジェクト固有 =====
+
+# 取得した生データとローカルDB
 data/
 *.duckdb
+
+# dbt(コンパイル結果、ログ、個人の環境設定)
 dbt_project/target/
 dbt_project/logs/
-.pytest_cache/
+dbt_project/.user.yml
+
+# Windows からコピーしたときにできるファイル
 *:Zone.Identifier
-*.egg-info/
 
 # Terraform
 terraform/.terraform/
