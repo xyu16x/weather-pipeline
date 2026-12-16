@@ -62,3 +62,24 @@ resource "google_bigquery_dataset_iam_member" "github_actions_dbt_editor" {
   role       = "roles/bigquery.dataEditor"
   member     = google_service_account.github_actions.member
 }
+
+resource "google_bigquery_table" "weather_hourly" {
+  dataset_id = google_bigquery_dataset.raw.dataset_id
+  table_id   = "weather_hourly"
+
+  time_partitioning {
+    type  = "DAY"
+    field = "observed_at"
+  }
+
+  clustering = ["location"]
+
+  schema = jsonencode([
+    { name = "location", type = "STRING", mode = "REQUIRED" },
+    { name = "observed_at", type = "DATETIME", mode = "REQUIRED" },
+    { name = "temperature_2m", type = "FLOAT64", },
+    { name = "precipitation", type = "FLOAT64", },
+    { name = "wind_speed_10m", type = "FLOAT64", },
+    { name = "source_file", type = "STRING", },
+  ])
+}
