@@ -22,6 +22,7 @@ variable "project_id" {
 locals {
   # サンドボックスでは、テーブルとパーティションは60日で自動削除される
   sandbox_expiration_ms = 60 * 24 * 60 * 60 * 1000 # 60日
+  github_repository     = "xyu16x/weather-pipeline"
 }
 
 resource "google_bigquery_dataset" "raw" {
@@ -82,4 +83,40 @@ resource "google_bigquery_table" "weather_hourly" {
     { name = "wind_speed_10m", type = "FLOAT64", },
     { name = "source_file", type = "STRING", },
   ])
+}
+
+resource "google_iam_workload_identity_pool" "github" {
+  workload_identity_pool_id = "github"
+  display_name              = "GitHub Actions"
+}
+
+resource "google_iam_workload_identity_pool_provider" "github" {
+  workload_identity_pool_id          = google_iam_workload_identity_pool.github.workload_identity_pool_id
+  workload_identity_pool_provider_id = "github-provider"
+  display_name                       = "GitHub OIDC"
+
+  oidc {
+    issuer_uri = "https://token.actions.githubusercontent.com"
+  }
+
+  attribute_mapping = {
+    "google.subject"       = "assertion.sub"
+    "attribute.repository" = "assertion.repository"
+  }
+
+  attribute_condition = "assertion.repository == \"${local.github_repository}\""
+}
+
+resource "google_service_account_iam_member" "github_actions_wif" {
+  service_account_id = google_service_account.github_actions.name
+  role               = "roles/iam.workloadIdentityUser"
+  member             = "principalSet://iam.googleapis.com/${google_iam_workload_identity_pool.github.name}/attribute.repository/${local.github_repository}"
+}
+
+output "workload_identity_provider" {
+  value = google_iam_workload_identity_pool_provider.github.name
+}
+
+output "service_account_email" {
+  value = google_service_account.github_actions.email
 }
